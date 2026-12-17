@@ -1,8 +1,20 @@
-# Sutochno & Booking RAG AI Architecture
+# Sutoch · Посуточная аренда жилья
 
-Данная ветка (`architecture-diagram`) реализует архитектуру базы данных и конвейер **RAG (Retrieval-Augmented Generation)** в **100% точном соответствии с диаграммой проекта**.
+## Курсовая по базам данных
 
----
+Рабочая ветка команды — [`architecture-diagram`](https://github.com/zmosY/sutoch/tree/architecture-diagram). В ней хранятся SQL-скрипты и задания. База запускается локально в PostgreSQL.
+
+**Задания** · [Андрей](tasks/andrey.md) · [Тимофей](tasks/timofey.md) · [Захар](tasks/zakhar.md) · [Миша](tasks/misha.md)
+
+[Общая архитектура, порядок запуска и контрольные результаты](docs/architecture.md) · [ER-диаграмма](docs/erd.png)
+
+Для курсовой используем PostgreSQL с десятью таблицами, pgvector и btree_gist. [Начальная схема](db_schema_postgres.sql) предназначена для пустой БД. [Стартовые данные](sql/start_data.sql), [проверка бронирования](sql/check_schema.sql) и [запросы для защиты](sql/demo_queries.sql) запускаются отдельно. Docker и консольные модули Python запланированы следующим этапом.
+
+![Целевая архитектура](docs/architecture.png)
+
+## Веб-прототип на SQLite
+
+Далее описан отдельный прототип поиска жилья. Он использует семь таблиц SQLite. Без внешнего API поиск и ответы работают локально по упрощённому алгоритму. Запуск прототипа не изменяет PostgreSQL.
 
 ## 1. Архитектурная схема системы
 
@@ -31,7 +43,7 @@ flowchart LR
 
 ## 2. Структура базы данных (7 таблиц схемы)
 
-Все таблицы и поля строго соответствуют блокам на диаграмме сущностей (ERD):
+Основные сущности локального прототипа
 
 | № | Таблица на диаграмме | Назначение и ключевые поля |
 |---|---|---|
@@ -43,9 +55,7 @@ flowchart LR
 | 6 | **`Messages messages`** (`messages`) | Сообщения диалога: `id`, `chat_id`, `sender_id`, `message_text`, `is_read`, `created_at`. |
 | 7 | **`Reviews`** (`reviews`) | Отзывы гостей: `id`, `booking_id`, `rating_location`, `rating_cleanliness`, `rating_value`, `comment`, `host_reply`, `created_at`. |
 
-DDL-описания доступны в:
-* **PostgreSQL 16 + pgvector:** [`db_schema_postgres.sql`](db_schema_postgres.sql)
-* **SQLite:** [`src/db/schema_sqlite.py`](src/db/schema_sqlite.py)
+Схема SQLite находится в [`src/db/schema_sqlite.py`](src/db/schema_sqlite.py)
 
 ---
 
@@ -64,7 +74,10 @@ DDL-описания доступны в:
 
 ## 4. Как запустить и продемонстрировать
 
-### 1) Запуск и наполнение базы данных
+### 1) Создание тестовой SQLite с нуля
+
+Скрипт пересоздаёт таблицы. Используйте отдельную копию проекта без ценных данных в `data/sutochno_booking.db`.
+
 ```powershell
 python src/db/seed_data.py
 ```

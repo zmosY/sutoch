@@ -1,0 +1,92 @@
+erDiagram
+    users ||--o{ properties : "host_id"
+    users ||--o{ bookings : "guest_id"
+    properties ||--o{ bookings : "property_id"
+    bookings ||--o| reviews : "booking_id"
+    properties ||--o{ property_photos : "property_id"
+    properties ||--o{ property_amenities : "property_id"
+    amenities ||--o{ property_amenities : "amenity_id"
+    properties ||--o| property_embeddings : "property_id"
+    properties ||--o{ chats : "property_id, host_id"
+    users ||--o{ chats : "guest_id"
+    chats ||--o{ messages : "chat_id"
+    users ||--o{ messages : "sender_id"
+    property_photos {
+        int id PK
+        int property_id FK
+        text photo_url
+        int sort_order
+    }
+    property_amenities {
+        int property_id PK, FK
+        int amenity_id PK, FK
+    }
+    amenities {
+        int id PK
+        varchar name UK
+    }
+    properties {
+        int id PK
+        int host_id FK
+        varchar title
+        text description
+        property_type type
+        numeric price_per_night
+        numeric latitude
+        numeric longitude
+        text address
+        int max_guests
+        bool is_available
+    }
+    property_embeddings {
+        int property_id PK, FK
+        vector(1536) embedding
+        text document_text
+        timestamptz created_at
+    }
+    users {
+        int id PK
+        varchar email UK
+        varchar password_hash
+        varchar phone
+        varchar first_name
+        varchar last_name
+        user_role role
+        timestamptz created_at
+    }
+    bookings {
+        int id PK
+        int property_id FK
+        int guest_id FK
+        int guests_count
+        date check_in_date
+        date check_out_date
+        numeric total_price
+        booking_status status
+        timestamptz created_at
+    }
+    messages {
+        int id PK
+        int chat_id FK
+        int sender_id FK
+        text message_text
+        bool is_read
+        timestamptz created_at
+    }
+    chats {
+        int id PK
+        int property_id FK
+        int guest_id FK
+        int host_id FK
+        timestamptz created_at
+    }
+    reviews {
+        int id PK
+        int booking_id FK, UK
+        int rating_location
+        int rating_cleanliness
+        int rating_value
+        text comment
+        text host_reply
+        timestamptz created_at
+    }
