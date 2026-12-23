@@ -100,3 +100,113 @@ python -m uvicorn src.api:app --reload
 ```
 * Открыть в браузере: **http://127.0.0.1:8000**
 * Документация API Swagger: **http://127.0.0.1:8000/docs**
+
+## Запуск PostgreSQL-части (Docker + консольное приложение)
+
+Нужны Docker с Compose v2 и Python 3.10+.
+
+### 1. База
+
+macOS / Linux:
+
+```bash
+cp .env.example .env            # впишите свой пароль в POSTGRES_PASSWORD и в DATABASE_URL (он должен совпасть)
+docker compose up -d --wait     # ждёт статуса healthy
+```
+
+Windows (PowerShell):
+
+```powershell
+Copy-Item .env.example .env     # впишите свой пароль в POSTGRES_PASSWORD и в DATABASE_URL
+docker compose up -d --wait
+```
+
+На **пустом томе** автоматически применяются, строго по порядку:
+`db_schema_postgres.sql` → `sql/start_data.sql` → `sql/rules.sql` (если файл есть в репозитории).
+При ошибке инициализация останавливается, причина видна в `docker compose logs db`.
+
+Повторный запуск `docker compose up` данные **сохраняет**. Начать с чистой базы:
+
+```bash
+docker compose down -v && docker compose up -d --wait
+```
+
+### 2. Приложение
+
+macOS / Linux:
+
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+Windows (PowerShell):
+
+```powershell
+py -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+```
+
+Оба Python-модуля (`booking_app.py`, `reports.py`) читают один и тот же `DATABASE_URL` из `.env`.
+
+### 3. Демонстрация
+
+Сценарий целиком, без меню. Он сам убирает за собой тестовую запись, поэтому повторный запуск возможен без пересоздания базы:
+
+```bash
+python booking_app.py --scenario
+```
+
+Что выполняется: поиск свободного жилья на 10–13 января 2027 для двоих → заявка (`pending`, 22 500 ₽) →
+`CALL confirm_booking` → отказ на 12–14 января (`23P01`, откат и объяснение) → `CALL cancel_booking` →
+`DELETE` только этой отменённой записи. В конце выводится таблица шагов со сверкой с ожидаемыми значениями
+из `docs/architecture.md`. Код выхода 0 означает, что все шаги совпали.
+
+Интерактивное меню (поиск, заявка, просмотр, подтверждение, отмена, удаление, сводка по хозяину):
+
+```bash
+python booking_app.py
+```
+
+Отчёт по хозяину № 1 (модуль Захара):
+
+```bash
+python reports.py --host 1
+```
+
+Запустите отчёт после сценария: у хозяина № 1 должно быть подтверждено 1 бронь на 37 500 ₽.
+
+### 4. Проверки
+
+Скрипты проверок откатывают изменения, но номера ID могут пропускаться. Это нормально: приложение
+получает реальный ID через `RETURNING`.
+
+```bash
+docker compose exec db psql -U booking -d booking -v ON_ERROR_STOP=1 -f /sql/check_schema.sql
+docker compose exec db psql -U booking -d booking -v ON_ERROR_STOP=1 -f /sql/check_rules.sql
+docker compose exec db psql -U booking -d booking -f /sql/demo_queries.sql
+```
+
+(`check_rules.sql` появится вместе с `rules.sql` Андрея.)
+
+### 5. Правила Андрея на уже созданной базе
+
+Скрипты инициализации выполняются только на пустом томе. Если база уже создана, а `sql/rules.sql` добавлен позже,
+примените его вручную, после данных и до проверок:
+
+```bash
+docker compose exec db psql -U booking -d booking -v ON_ERROR_STOP=1 -f /sql/rules.sql
+```
+
+Либо пересоздайте базу командой `docker compose down -v && docker compose up -d --wait`.
+Эту команду нужно выполнить один раз, если файл `rules.sql` появился в репозитории после первого запуска.
+
+### Если что-то не работает
+
+| Симптом | Что делать |
+| --- | --- |
+| `Cannot connect to the Docker daemon` | Запустите Docker Desktop. |
+| `port is already allocated` | Порт 5432 занят локальным PostgreSQL. Остановите его или смените порт в `docker-compose.yml` и `DATABASE_URL`. |
+| `Объект №1 уже занят на 2027-01-10–2027-01-13` | В базе осталась заявка прошлого запуска (например, из `booking_demo.py`). Пересоздайте базу: `docker compose down -v && docker compose up -d --wait`. |
+| `password authentication failed` | Пароль в `DATABASE_URL` не совпадает с `POSTGRES_PASSWORD` либо том создан со старым паролем. Поможет `down -v`. |
