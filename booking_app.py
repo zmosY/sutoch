@@ -10,6 +10,8 @@ from typing import Callable, TypeVar
 import psycopg
 from dotenv import load_dotenv
 
+from reports import money, print_table, show_report
+
 load_dotenv()
 
 # Значения из сценария защиты (docs/architecture.md)
@@ -64,10 +66,6 @@ SUMMARY_SQL = """
 DELETE_SQL = "DELETE FROM bookings WHERE id = %s AND status = 'cancelled' RETURNING id"
 
 
-def money(value) -> str:
-    return f"{Decimal(value):,.0f}".replace(",", " ") + " ₽"
-
-
 def explain(e: psycopg.Error) -> str:
     """Понятное объяснение ошибки БД."""
     code = e.sqlstate
@@ -84,17 +82,6 @@ def explain(e: psycopg.Error) -> str:
     return f"Ошибка БД ({code}): {msg}"
 
 
-def print_table(headers: list[str], rows: list[tuple]) -> None:
-    cells = [[str(c) for c in r] for r in rows]
-    widths = [max(len(h), *(len(r[i]) for r in cells)) if cells else len(h)
-              for i, h in enumerate(headers)]
-    line = "  ".join(h.ljust(w) for h, w in zip(headers, widths))
-    print(line)
-    print("-" * len(line))
-    for r in cells:
-        print("  ".join(c.ljust(w) for c, w in zip(r, widths)))
-
-
 class BookingService:
     """Операции с БД. Каждая запись выполняется в своей транзакции."""
 
@@ -105,6 +92,8 @@ class BookingService:
     def search(self, check_in: date, check_out: date, guests: int) -> list[tuple]:
         if check_in >= check_out:
             raise ValueError("Дата заезда должна быть раньше даты выезда.")
+        if guests < 1:
+            raise ValueError("Укажите хотя бы одного гостя.")
         return self.conn.execute(SEARCH_SQL, {"check_in": check_in, "check_out": check_out,
                                               "guests": guests}).fetchall()
 
@@ -187,12 +176,16 @@ def show_summary(svc: BookingService, host_id: int) -> None:
 
 # ---------------------------------------------------------------- сценарий
 
-def run_scenario(svc: BookingService) -> bool:
+def run_scenario(svc: BookingService, pause: bool = False) -> bool:
     """Полный сценарий защиты; результат сверяется с таблицей из docs/architecture.md."""
+    def wait_for_presenter() -> None:
+        if pause:
+            input("\nНажмите Enter для следующего шага… ")
+
     if not any(r[0] == PROPERTY_ID for r in svc.search(CHECK_IN, CHECK_OUT, GUESTS)):
         raise SystemExit(
-            f"Объект №{PROPERTY_ID} уже занят на {CHECK_IN}–{CHECK_OUT}. Сценарий нужен на чистой БД:\n"
-            "  docker compose down -v && docker compose up -d --wait")
+            f"Объект №{PROPERTY_ID} недоступен на {CHECK_IN}–{CHECK_OUT}. "
+            "Проверьте отчёт хозяина №1 и отмените свою оставшуюся тестовую бронь через меню.")
 
     results: list[tuple[str, tuple, tuple]] = []
 
@@ -206,29 +199,42 @@ def run_scenario(svc: BookingService) -> bool:
         show_search(svc.search(CHECK_IN, CHECK_OUT, GUESTS))
         show_summary(svc, HOST_ID)
         snapshot("Начало", ("Есть", 1, Decimal(37500)))
+        wait_for_presenter()
 
         print("\n[2] Создаём заявку (pending)")
         booking_id, status, total = svc.create(PROPERTY_ID, GUEST_ID, GUESTS, CHECK_IN, CHECK_OUT)
         print(f"Создана заявка №{booking_id}, статус {status}, сумма {money(total)}")
         show_booking(svc.get(booking_id))
+        if status != "pending" or total != Decimal(22500):
+            print("Ожидалась заявка pending на 22 500 ₽.")
+            return False
+        show_search(svc.search(CHECK_IN, CHECK_OUT, GUESTS))
         snapshot("Создана заявка pending", ("Нет", 1, Decimal(37500)))
+        wait_for_presenter()
 
-        print("\n[3] Подтверждаем заявку")
+        print(f"\n[3] Подтверждаем заявку · CALL confirm_booking({booking_id})")
         svc.confirm(booking_id)
         show_booking(svc.get(booking_id))
+        show_report(svc.conn, HOST_ID)
         snapshot("Подтверждение", ("Нет", 2, Decimal(60000)))
+        wait_for_presenter()
 
         print(f"\n[4] Пробуем занять {CONFLICT_IN}–{CONFLICT_OUT} (пересечение дат)")
         try:
             extra_id, _, _ = svc.create(PROPERTY_ID, GUEST_ID, GUESTS, CONFLICT_IN, CONFLICT_OUT)
             print(f"Неожиданно создана заявка №{extra_id}: ограничение на пересечения не сработало!")
+            return False
         except psycopg.errors.ExclusionViolation as e:
             print(f"Отказ ({e.sqlstate}): {explain(e)}")
+        show_summary(svc, HOST_ID)
         snapshot(f"Отказ на {CONFLICT_IN.day}–{CONFLICT_OUT.day} января", ("Нет", 2, Decimal(60000)))
+        wait_for_presenter()
 
-        print(f"\n[5] Отменяем заявку №{booking_id} и удаляем тестовую запись")
+        print(f"\n[5] Отменяем заявку · CALL cancel_booking({booking_id})")
         svc.cancel(booking_id)
         show_booking(svc.get(booking_id))
+        show_search(svc.search(CHECK_IN, CHECK_OUT, GUESTS))
+        show_summary(svc, HOST_ID)
         svc.delete_cancelled(booking_id)
         print(f"Заявка №{booking_id} удалена.")
         snapshot("Отмена или очистка тестовой записи", ("Есть", 1, Decimal(37500)))
@@ -287,6 +293,7 @@ MENU = """
   5. Отменить заявку
   6. Удалить отменённую заявку (созданную в этом запуске)
   7. Сводка по хозяину
+  8. Список броней и суммы по объектам
   0. Выход"""
 
 
@@ -299,9 +306,7 @@ def menu(svc: BookingService) -> None:
             if choice == "0":
                 if svc.created_ids:
                     ids = ", ".join(f"№{i}" for i in sorted(svc.created_ids))
-                    print(f"В БД остались заявки этого запуска: {ids}. Перед сценарием защиты "
-                          "отмените и удалите их (пункты 5 и 6) или пересоздайте базу: "
-                          "docker compose down -v && docker compose up -d --wait")
+                    print(f"Заявки {ids} сохранены. Отменить тестовую бронь можно в пункте 5.")
                 return
             elif choice == "1":
                 ci, co = ask_date("Заезд", CHECK_IN), ask_date("Выезд", CHECK_OUT)
@@ -328,6 +333,8 @@ def menu(svc: BookingService) -> None:
                 print(f"Заявка №{bid} удалена.")
             elif choice == "7":
                 show_summary(svc, ask("Хозяин №", HOST_ID, int))
+            elif choice == "8":
+                show_report(svc.conn, ask("Хозяин №", HOST_ID, int))
             else:
                 print("Выберите пункт из меню.")
         except psycopg.Error as e:
@@ -339,7 +346,10 @@ def menu(svc: BookingService) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Консольное бронирование (PostgreSQL)")
     parser.add_argument("--scenario", action="store_true", help="выполнить сценарий защиты без меню")
+    parser.add_argument("--pause", action="store_true", help="ждать Enter между шагами сценария")
     args = parser.parse_args()
+    if args.pause and not args.scenario:
+        parser.error("--pause используется вместе с --scenario")
 
     url = os.environ.get("DATABASE_URL")
     if not url:
@@ -356,10 +366,14 @@ def main() -> int:
         svc = BookingService(conn)
         try:
             if args.scenario:
-                return 0 if run_scenario(svc) else 1
+                return 0 if run_scenario(svc, args.pause) else 1
             menu(svc)
+        except psycopg.Error as e:
+            print(explain(e), file=sys.stderr)
+            return 1
         except (EOFError, KeyboardInterrupt):
             print("\nВыход.")
+            return 130
     return 0
 
 

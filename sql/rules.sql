@@ -1,14 +1,14 @@
 BEGIN;
-CREATE FUNCTION check_booking_rules() RETURNS TRIGGER LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION check_booking_rules() RETURNS TRIGGER LANGUAGE plpgsql AS $$
 BEGIN
-    IF TG_OP = 'INSERT' THEN 
+    IF TG_OP = 'INSERT' THEN
         IF NEW.status IS DISTINCT FROM 'pending' THEN
             RAISE EXCEPTION 'Новая бронь создается только в статусе pending' USING ERRCODE = '23514';
         END IF;
         RETURN NEW;
     END IF;
 
-    IF TG_OP = 'UPDATE' THEN 
+    IF TG_OP = 'UPDATE' THEN
         IF OLD.status IN ('cancelled','completed') THEN
             RAISE EXCEPTION 'Изменение закрытой или отмененной брони запрещено' USING ERRCODE = '23514';
         END IF;
@@ -50,11 +50,11 @@ BEGIN
 
 END $$;
 
-CREATE TRIGGER a_booking_status_rules
+CREATE OR REPLACE TRIGGER a_booking_status_rules
 BEFORE INSERT OR UPDATE OR DELETE ON bookings
 FOR EACH ROW EXECUTE FUNCTION check_booking_rules();
 
-CREATE FUNCTION check_review_rules() RETURNS TRIGGER LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION check_review_rules() RETURNS TRIGGER LANGUAGE plpgsql AS $$
 DECLARE
     b_status booking_status;
 BEGIN
@@ -65,9 +65,8 @@ BEGIN
     RETURN NEW;
 END $$;
 
-CREATE TRIGGER review_completed_booking
+CREATE OR REPLACE TRIGGER review_completed_booking
 BEFORE INSERT OR UPDATE OF booking_id ON reviews
 FOR EACH ROW EXECUTE FUNCTION check_review_rules();
 
 COMMIT;
-

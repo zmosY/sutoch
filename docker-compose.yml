@@ -1,23 +1,32 @@
 services:
   db:
-    image: pgvector/pgvector:pg16 
-    container_name: sutoch_db
+    image: pgvector/pgvector:pg16
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-booking}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Задайте POSTGRES_PASSWORD в .env}
       POSTGRES_DB: ${POSTGRES_DB:-booking}
     ports:
-      - "127.0.0.1:5432:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./db_schema_postgres.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
       - ./sql/start_data.sql:/docker-entrypoint-initdb.d/02_start_data.sql:ro
+      - ./sql/rules.sql:/docker-entrypoint-initdb.d/03_rules.sql:ro
       - ./sql:/sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 3s
       timeout: 3s
       retries: 20
+
+  app:
+    profiles: [cli]
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-booking}:${POSTGRES_PASSWORD:?Задайте POSTGRES_PASSWORD в .env}@db:5432/${POSTGRES_DB:-booking}
 
 volumes:
   pgdata:

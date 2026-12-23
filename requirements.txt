@@ -1,8 +1,2 @@
-DateTime==6.0
-dotenv==0.9.9
-future==1.0.0
-psycopg==3.3.10
-psycopg-binary==3.3.10
+psycopg[binary]==3.3.11
 python-dotenv==1.2.4
-pytz==2026.6
-zope.interface==8.7

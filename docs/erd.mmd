@@ -14,8 +14,8 @@ erDiagram
     property_photos {
         int id PK
         int property_id FK
-        text photo_url
-        int sort_order
+        text photo_url "UNIQUE с property_id"
+        int sort_order "UNIQUE с property_id"
     }
     property_amenities {
         int property_id PK, FK
@@ -76,8 +76,8 @@ erDiagram
     chats {
         int id PK
         int property_id FK
-        int guest_id FK
-        int host_id FK
+        int guest_id FK "UNIQUE с property_id"
+        int host_id FK "Составной FK с property_id"
         timestamptz created_at
     }
     reviews {
