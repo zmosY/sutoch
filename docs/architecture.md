@@ -1,6 +1,6 @@
 # Суточная аренда · Общая архитектура
 
-Единая основа для курсовой — [схема PostgreSQL](../db_schema_postgres.sql). Для работы берём актуальную версию скриптов из ветки `architecture-diagram`. Веб-прототип FastAPI и его SQLite существуют отдельно. Данные между ними и PostgreSQL не синхронизируются.
+Сайт FastAPI (src/web.py) и консоль работают с [общей схемой PostgreSQL](../db_schema_postgres.sql). Сервис web принимает запросы на 127.0.0.1:8000, обращается к db:5432 внутри Docker и использует BookingService и host_report из консольной версии. Ранний прототип src/api.py на SQLite сохранён отдельно.
 
 ![Общая архитектура](architecture.png)
 

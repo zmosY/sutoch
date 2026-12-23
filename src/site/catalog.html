@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}{{items[0].title if detail else 'Жильё посуточно'}} · Суточно{% endblock %}
+{% block content %}
+{% if detail %}
+<a class="back" href="/?{{query}}">← Вернуться к поиску</a>
+{% set p=items[0] %}
+<h1>{{p.title}}</h1>
+<p>{{p.address}} · До {{p.max_guests}} гостей · <a target="_blank" rel="noopener" href="https://www.openstreetmap.org/?mlat={{p.latitude}}&mlon={{p.longitude}}#map=16/{{p.latitude}}/{{p.longitude}}">На карте ↗</a></p>
+<div class="detail">
+<section>
+{% for photo in p.photos %}<img class="hero" src="{{photo}}" alt="{{p.title}}">{% endfor %}
+<h2>Хозяин · {{p.owner}}</h2>
+<p>{{p.amenities|join(' · ')}}</p>
+{% if p.description %}<p>{{p.description}}</p>{% endif %}
+<h2>Отзывы гостей</h2>
+{% for review in p.reviews %}<p><b>{{review.first_name}} · {{review.score}} / 10</b></p>{{review.comment}}
+{% if review.host_reply %}<p>Ответ хозяина · {{review.host_reply}}</p>{% endif %}
+{% else %}Отзывов пока нет{% endfor %}
+</section>
+<form id="booking" class="box" data-id="{{p.id}}" data-price="{{p.price_per_night}}">
+<h2>{{p.price_per_night|money}} <small>за ночь</small></h2>
+{% else %}
+<h1>Куда поедем?</h1>
+<form class="search box" action="/">
+<label>Город или удобство<input name="q" value="{{f.q}}" placeholder="Например, Сочи" maxlength="100"></label>
+{% endif %}
+<label>Заезд<input name="check_in" type="date" min="{{today}}" value="{{f.check_in}}" required></label>
+<label>Выезд<input name="check_out" type="date" min="{{today}}" value="{{f.check_out}}" required></label>
+<label>Гости<input name="guests" type="number" min="1" max="{{items[0].max_guests if detail else 100}}" value="{{[f.guests,items[0].max_guests]|min if detail else f.guests}}" required></label>
+{% if detail %}
+<div class="line"><span id="nights"></span><strong id="total">{{p.total|money}}</strong></div>
+<button>Забронировать</button>
+<small>Гость · Иван Петров<br>Заявку подтверждает хозяин.</small>
+<div role="status"></div>
+</form></div>
+{% else %}
+<button>Найти</button></form>
+{% if f.error %}<p class="error">{{f.error}}</p>
+{% else %}
+<h2>Свободное жильё <small>· {{items|length}}</small></h2>
+<div class="cards">
+{% for p in items %}
+<a class="card" href="/property/{{p.id}}?{{query}}">
+<div class="cover">{% if p.photos %}<img src="{{p.photos[0]}}" alt="{{p.title}}">{% endif %}
+<span>{{p.address.split(',')[0]}}</span></div>
+<div class="line"><small>До {{p.max_guests}} гостей</small><b>{{'★ ' ~ p.score if p.score else 'Пока без оценок'}}</b></div>
+<h3>{{p.title}}</h3>
+<p>{{p.amenities|join(' · ')}}</p>
+<div class="line"><div><strong>{{p.total|money}}</strong> за {{(f.check_out-f.check_in).days}} ноч.<br><small>{{p.price_per_night|money}} за ночь</small></div><b class="link">Подробнее →</b></div>
+</a>
+{% else %}<section><p>На эти даты нет подходящего жилья. Измените условия поиска.</p><a href="/">Сбросить фильтры</a></section>{% endfor %}
+</div>{% endif %}{% endif %}
+{% endblock %}

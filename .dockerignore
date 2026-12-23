@@ -4,3 +4,8 @@
 !booking_demo.py
 !reports.py
 !tests/test_booking.py
+
+!requirements-web.txt
+!src/web.py
+!src/site/**
+!tests/test_web.py

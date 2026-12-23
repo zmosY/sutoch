@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Кабинет хозяина · Суточно{% endblock %}
+{% block content %}
+<h1>Кабинет хозяина</h1>
+<div class="tabs">{% for h in hosts %}<a class="{{'active' if h.id==host_id}}" href="/host?host_id={{h.id}}">{{h.first_name}} {{h.last_name}}</a>{% endfor %}</div>
+{% for id,title,count,total in totals %}
+<div class="box line"><div><small>Моё жильё</small><h3><a href="/property/{{id}}">{{title}}</a></h3></div>
+<div><small>Подтверждено · {{count}}</small><h2>{{total|money}}</h2></div></div>
+{% endfor %}
+<h2>Бронирования</h2>
+<div role="status"></div>
+{% for id,title,guest,n,start,end,state,amount in bookings %}
+<div class="line row" id="booking-{{id}}">
+<div><b>№ {{id}} · {{guest}}</b><br><small>{{title}}</small></div>
+<div>{{start.strftime('%d.%m.%Y')}} — {{end.strftime('%d.%m.%Y')}}<br><small>Гостей · {{n}}</small></div>
+<b>{{amount|money}}</b>
+<span class="{{state}}">{{{'confirmed':'Подтверждено','cancelled':'Отменено','pending':'Ожидает','completed':'Завершено'}[state]}}</span>
+<div>{% if id in editable %}
+{% if state=='pending' %}<button data-url="/api/bookings/{{id}}/confirm?host_id={{host_id}}">Подтвердить</button>{% endif %}
+<button class="secondary" data-url="/api/bookings/{{id}}/cancel?host_id={{host_id}}">Отменить</button>
+{% endif %}</div></div>
+{% else %}<p>Бронирований пока нет.</p>{% endfor %}
+<div class="cards"><section><h2>Сообщения</h2>
+{% for m in messages %}<b>{{m.first_name}}</b> · {{m.title}}<p>{{m.message_text}}</p>{% else %}Сообщений пока нет{% endfor %}</section>
+<section><h2>Отзывы</h2>{% for r in reviews %}<b>{{r.first_name}} · {{r.score}} / 10</b><p>{{r.comment}}</p>{% else %}Отзывов пока нет{% endfor %}</section></div>
+{% endblock %}
