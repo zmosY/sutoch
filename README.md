@@ -2,7 +2,7 @@
 
 Курсовой проект по базам данных. Гость находит свободное жильё и бронирует его на выбранные даты. Хозяин подтверждает заявку и видит сумму броней по объектам. PostgreSQL рассчитывает стоимость, отклоняет двойное бронирование и разрешает отзыв только после поездки.
 
-[Сценарий защиты](docs/defense.md) · [ER-диаграмма](docs/erd.png) · [Архитектура и SQL](docs/architecture.md) · [Примеры запросов](sql/demo_queries.sql)
+[Сценарий защиты](docs/defense.md) · [Схемы в PDF](docs/architecture.pdf) · [ER-диаграмма](docs/erd.png) · [Архитектура и SQL](docs/architecture.md) · [Примеры запросов](sql/demo_queries.sql)
 
 ## Быстрый запуск через Docker
 
@@ -76,7 +76,7 @@ python reports.py --host 1 --csv summary.csv
 
 ## Материалы проекта
 
-![Приложение бронирования и аналитика работают с одной PostgreSQL](docs/architecture.png)
+![Сайт и консоль работают с одной PostgreSQL](docs/architecture.png)
 
 Тест сайта запускается после старта web командой `docker compose exec web python -m unittest discover -s tests -v`. Консольные тесты с фиксированным числом записей запускайте на исходных данных до ручных бронирований.
 
