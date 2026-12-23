@@ -1,5 +1,4 @@
-"""Локальная версия сайта. Роли демонстрационные, без авторизации."""
-import os
+"""Локальная версия сайта. Общая база с консолью."""
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Literal
@@ -7,17 +6,20 @@ from urllib.parse import urlencode
 
 import psycopg
 from fastapi import Depends, FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 from psycopg.rows import dict_row
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from booking_app import BookingService, CHECK_IN, GUEST_ID, SEARCH_SQL
+from booking_app import BookingService, CHECK_IN, SEARCH_SQL
 from reports import host_report, money
+from fastapi.exceptions import RequestValidationError
+from src.auth import connect, current_user, signed_in, guest, owner, router, same_site
 
-app = FastAPI(title="Суточно · PostgreSQL")
+app = FastAPI(title="Суточно · PostgreSQL", docs_url=None, redoc_url=None)
+app.include_router(router)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])
 ROOT = Path(__file__).parent / "site"
 app.mount("/assets", StaticFiles(directory=ROOT / "assets"))
@@ -44,8 +46,27 @@ FROM reviews r JOIN bookings b ON b.id=r.booking_id JOIN users u ON u.id=b.guest
 """
 
 
-def connect():
-    return psycopg.connect(os.environ["DATABASE_URL"], connect_timeout=4, autocommit=True)
+@app.exception_handler(RequestValidationError)
+async def validation_error(request: Request, exc: RequestValidationError):
+    # Не возвращаем введённые пароли в ответах валидации.
+    return JSONResponse({"detail": "Проверьте заполнение полей."}, status_code=422)
+
+
+@app.middleware("http")
+async def privacy(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Content-Security-Policy"] = "default-src 'self'; img-src 'self' https:; form-action 'self'; base-uri 'none'"
+    return response
+
+
+@app.get("/login")
+@app.get("/register")
+def auth_page(request: Request, user=Depends(current_user)):
+    if user:
+        return RedirectResponse("/host" if user["role"] == "host" else "/trips")
+    return page("auth", register=request.url.path == "/register")
 
 
 def page(name, **context):
@@ -116,13 +137,13 @@ def search(filters=Depends(stay)):
 
 @app.get("/")
 @app.get("/property/{property_id}")
-def catalog(property_id: int | None = None, filters=Depends(stay)):
+def catalog(request: Request, user=Depends(current_user), property_id: int | None = None, filters=Depends(stay)):
     if filters["error"]:
-        return page("catalog", items=[], f=filters, today=date.today(), query="", detail=False)
+        return page("catalog", user=user, back=urlencode({"next": request.url.path + "?" + request.url.query}), items=[], f=filters, today=date.today(), query="", detail=False)
     items = listings(filters, property_id)
     if property_id is not None and not items:
         raise HTTPException(404, "Жильё не найдено")
-    return page("catalog", items=items, f=filters, today=date.today(),
+    return page("catalog", user=user, back=urlencode({"next": request.url.path + "?" + request.url.query}), items=items, f=filters, today=date.today(),
                 query=urlencode({k: v for k, v in filters.items() if k != "error"}),
                 detail=property_id is not None)
 
@@ -134,28 +155,18 @@ class Booking(BaseModel):
     guests: int = Field(gt=0, le=100)
 
 
-def local_action(request: Request):
-    if request.headers.get("X-Sutoch") != "demo" or request.headers.get("Sec-Fetch-Site") == "cross-site":
-        raise HTTPException(403, "Выполните действие на сайте")
-
-
-@app.post("/api/bookings", status_code=201, dependencies=[Depends(local_action)])
-def create(data: Booking):
+@app.post("/api/bookings", status_code=201, dependencies=[Depends(same_site)])
+def create(data: Booking, user=Depends(guest)):
     if data.check_in < date.today() or data.check_in >= data.check_out:
         raise HTTPException(422, "Проверьте даты заезда и выезда")
     with connect() as db:
         bid, status, total = BookingService(db).create(
-            data.property_id, GUEST_ID, data.guests, data.check_in, data.check_out)
-        host = db.execute("SELECT host_id FROM properties WHERE id=%s", (data.property_id,)).fetchone()[0]
-        return dict(id=bid, status=status, total=str(total), host_id=host)
+            data.property_id, user["id"], data.guests, data.check_in, data.check_out)
+        return dict(id=bid, status=status, total=str(total))
 
 
-@app.get("/api/host/dashboard")
-def dashboard(host_id: int = 1):
+def dashboard(host_id):
     with connect() as db, db.cursor(row_factory=dict_row) as cur:
-        hosts = cur.execute("SELECT id, first_name, last_name FROM users WHERE role='host' ORDER BY id").fetchall()
-        if host_id not in {h["id"] for h in hosts}:
-            raise HTTPException(404, "Хозяин не найден")
         rows, totals = host_report(db, host_id)
         messages = cur.execute("""
             SELECT m.message_text,u.first_name,p.title FROM messages m
@@ -164,28 +175,52 @@ def dashboard(host_id: int = 1):
         """, (host_id,)).fetchall()
         reviews = cur.execute(REVIEWS + " JOIN properties p ON p.id=b.property_id WHERE p.host_id=%s",
                               (host_id,)).fetchall()
-        editable = [r[0] for r in db.execute('''
-            SELECT b.id FROM bookings b JOIN properties p ON p.id=b.property_id
-            WHERE p.host_id=%s AND b.guest_id=%s AND b.status IN ('pending','confirmed')
-        ''', (host_id, GUEST_ID))]
-        return dict(editable=editable, hosts=hosts, host_id=host_id, bookings=rows, totals=totals, messages=messages,
+        return dict(bookings=rows, totals=totals, messages=messages,
                     reviews=reviews, confirmed=sum(t[2] for t in totals), amount=sum(t[3] for t in totals))
 
 
+@app.get("/api/host/dashboard")
+def host_data(user=Depends(owner)):
+    return dashboard(user["id"])
+
+
 @app.get("/host")
-def host(host_id: int = 1):
-    return page("host", **dashboard(host_id))
+def host(user=Depends(current_user)):
+    if not user:
+        return RedirectResponse("/login?next=/host")
+    if user["role"] != "host":
+        return RedirectResponse("/trips")
+    return page("host", user=user, **dashboard(user["id"]))
 
 
-@app.post("/api/bookings/{bid}/{action}", dependencies=[Depends(local_action)])
-def change(bid: int, action: Literal["confirm", "cancel"], host_id: int):
+@app.get("/trips")
+def trips(user=Depends(current_user)):
+    if not user:
+        return RedirectResponse("/login?next=/trips")
+    if user["role"] != "guest":
+        return RedirectResponse("/host" if user["role"] == "host" else "/")
+    with connect() as db:
+        rows = db.execute("""
+            SELECT b.id,p.title,u.first_name,b.guests_count,b.check_in_date,b.check_out_date,
+                   b.status,b.total_price
+            FROM bookings b JOIN properties p ON b.property_id=p.id
+            JOIN users u ON u.id=p.host_id WHERE b.guest_id=%s ORDER BY b.id DESC
+        """, (user["id"],)).fetchall()
+    return page("host", user=user, bookings=rows)
+
+
+@app.post("/api/bookings/{bid}/{action}", dependencies=[Depends(same_site)])
+def change(bid: int, action: Literal["confirm", "cancel"], user=Depends(signed_in)):
+    if action == "confirm" and user["role"] != "host":
+        raise HTTPException(403, "Заявку подтверждает хозяин")
     with connect() as db, db.transaction():
         row = db.execute("""
             SELECT b.id FROM bookings b JOIN properties p ON b.property_id=p.id
-            WHERE b.id=%s AND p.host_id=%s AND b.guest_id=%s FOR UPDATE OF b
-        """, (bid, host_id, GUEST_ID)).fetchone()
+            WHERE b.id=%s AND ((%s::text='host' AND p.host_id=%s)
+                OR (%s::text='guest' AND b.guest_id=%s)) FOR UPDATE OF b,p
+        """, (bid, user["role"], user["id"], user["role"], user["id"])).fetchone()
         if not row:
-            raise HTTPException(404, "Нет такой заявки демонстрационного гостя у этого хозяина")
+            raise HTTPException(404, "Бронь не найдена")
         service = BookingService(db)
         if action == "confirm":
             service.confirm(bid)

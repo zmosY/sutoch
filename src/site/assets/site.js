@@ -5,7 +5,7 @@ const day = 86400000;
 async function post(url, data) {
   const res = await fetch(url, {
     method: 'POST',
-    headers: {'Content-Type': 'application/json', 'X-Sutoch': 'demo'},
+    headers: {'Content-Type': 'application/json', 'X-Sutoch': 'web'},
     body: JSON.stringify(data)
   });
   const result = await res.json();
@@ -19,7 +19,7 @@ function showError(error) {
   statusBox.scrollIntoView({block:'nearest'});
 }
 
-const form = document.querySelector('form');
+const form = document.querySelector('form.search, #booking');
 if (form) {
   function recalculate() {
     const {check_in, check_out} = form.elements;
@@ -34,7 +34,7 @@ if (form) {
   form.addEventListener('input', recalculate);
   recalculate();
 }
-if (booking) booking.onsubmit = async event => {
+if (booking && booking.querySelector('button')) booking.onsubmit = async event => {
   event.preventDefault();
   const button = booking.querySelector('button');
   button.disabled = true;
@@ -46,8 +46,8 @@ if (booking) booking.onsubmit = async event => {
     statusBox.className = 'success';
     statusBox.textContent = 'Бронь №' + result.id + ' на ' + Number(result.total).toLocaleString('ru-RU') + ' ₽ ожидает подтверждения. ';
     const link = document.createElement('a');
-    link.href = '/host?host_id=' + result.host_id + '#booking-' + result.id;
-    link.textContent = 'Открыть в кабинете хозяина →';
+    link.href = '/trips#booking-' + result.id;
+    link.textContent = 'Мои поездки →';
     statusBox.append(link);
   } catch(error) {
     button.disabled = false;
@@ -69,3 +69,29 @@ document.querySelectorAll('[data-url]').forEach(button => {
   };
 });
 window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
+
+const auth = document.querySelector('#auth');
+if (auth) {
+  const next = new URLSearchParams(location.search).get('next') || '';
+  document.querySelector('#switch').search = location.search;
+  auth.onsubmit = async event => {
+    event.preventDefault();
+    const button = auth.querySelector('button');
+    button.disabled = true;
+    try {
+      const account = await post('/api/auth/' + auth.dataset.path, Object.fromEntries(new FormData(auth)));
+      const property = /^\/property\/\d+(\?.*)?$/.test(next);
+      location.replace(account.role === 'host' ? '/host' : property ? next : '/trips');
+    } catch (error) {
+      showError(error);
+      button.disabled = false;
+    }
+  };
+}
+const logout = document.querySelector('#logout');
+if (logout) logout.onclick = async () => {
+  try {
+    await post('/api/auth/logout', {});
+    location.replace('/');
+  } catch (error) { alert(error.message); }
+};

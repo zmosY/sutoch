@@ -7,8 +7,11 @@
 </head><body>
 <header><nav>
 <a href="/" class="logo"><svg width="33" height="33" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"><path d="M3 15 16 4l13 11v13H3Z"/><path d="M10 18a6 6 0 0 0 12 0"/></svg>Суточно</a>
-<a href="/" class="{{'active' if not hosts}}">Найти жильё</a>
-<a href="/host" class="{{'active' if hosts}}">Кабинет хозяина</a>
+<a href="/">Найти жильё</a>
+{% if user %}
+{% if user.role=='host' %}<a href="/host">Кабинет хозяина</a>{% else %}<a href="/trips">Мои поездки</a>{% endif %}
+<span class="identity">{{user.first_name}}</span><button id="logout">Выйти</button>
+{% else %}<a href="/login">Войти</a><a href="/register">Регистрация</a>{% endif %}
 </nav></header>
 <main>{% block content %}{% endblock %}</main>
 <footer>Суточно · Учебная версия · Данные вымышлены</footer>

@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}{{'Регистрация' if register else 'Вход'}} · Суточно{% endblock %}
+{% block content %}
+<form class="box auth" id="auth" method="post" data-path="{{'register' if register else 'login'}}">
+<h1>{{'Создать аккаунт' if register else 'Войти в Суточно'}}</h1>
+{% if register %}<label>Имя<input required name="first_name" autocomplete="given-name" maxlength="100"></label>{% endif %}
+<label>Электронная почта<input type="email" required name="email" maxlength="255" autocomplete="username"></label>
+<label>Пароль<input type="password" required name="password" maxlength="128" autocomplete="{{'new-password' if register else 'current-password'}}" {% if register %}minlength="12"{% endif %}></label>
+{% if register %}<small>От 12 символов. Вы регистрируетесь как гость.</small>{% endif %}
+<div role="status" aria-live="polite"></div>
+<button>{{'Зарегистрироваться' if register else 'Войти'}}</button>
+<a id="switch" href="{{'/login' if register else '/register'}}">{{'Уже есть аккаунт? Войти' if register else 'Зарегистрироваться'}}</a>
+</form>
+{% endblock %}

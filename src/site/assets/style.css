@@ -73,3 +73,12 @@ input{font-size:14px;padding:0 6px}
 .link{font-size:14px}
 main{padding-top:24px}
 }
+
+.auth{display:grid;gap:16px;max-width:440px;margin:3vh auto;padding:30px}
+.auth h1{font-size:30px;margin:0}
+.auth small{margin:0}
+.auth a{text-align:center}
+#logout{width:auto;height:36px;font-size:14px;background:#eef4fc;color:var(--blue)}
+.identity{max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cta{background:var(--blue);color:white;padding:12px;border-radius:10px;text-align:center;font-weight:600}
+@media(max-width:800px){.identity{display:none}.logo{width:100%}nav{flex-wrap:wrap;height:auto;padding:12px 0;gap:10px}}

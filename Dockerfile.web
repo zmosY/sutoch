@@ -4,8 +4,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUTF8=1
 COPY requirements*.txt ./
 RUN pip install --no-cache-dir -r requirements-web.txt
 COPY booking_app.py reports.py ./
-COPY src/web.py src/
+COPY src/auth.py src/web.py src/
 COPY src/site src/site
 COPY tests/test_web.py tests/
 USER nobody
-CMD ["uvicorn", "src.web:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["sh", "-c", "python -m src.auth init && exec uvicorn src.web:app --host 0.0.0.0 --port 8000 --no-proxy-headers"]

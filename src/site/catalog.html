@@ -29,8 +29,12 @@
 <label>Гости<input name="guests" type="number" min="1" max="{{items[0].max_guests if detail else 100}}" value="{{[f.guests,items[0].max_guests]|min if detail else f.guests}}" required></label>
 {% if detail %}
 <div class="line"><span id="nights"></span><strong id="total">{{p.total|money}}</strong></div>
+{% if not user %}
+<a class="cta" href="/login?{{back}}">Войти для бронирования</a>
+{% elif user.role=='guest' %}
 <button>Забронировать</button>
-<small>Гость · Иван Петров<br>Заявку подтверждает хозяин.</small>
+<small>Гость · {{user.first_name}}<br>Заявку подтверждает хозяин.</small>
+{% else %}<a href="/host">Перейти в кабинет хозяина →</a>{% endif %}
 <div role="status"></div>
 </form></div>
 {% else %}
