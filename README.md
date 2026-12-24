@@ -42,6 +42,8 @@ docker compose ps
 
 ## Локальный запуск через Docker
 
+Если Docker ещё не установлен, начните с [инструкции для Windows с проверкой WSL и Docker Desktop](docs/demo-site.md#если-работаешь-на-своём-пк-вместо-codespaces).
+
 Понадобится Docker с Compose v2 или новее в режиме Linux-контейнеров. PostgreSQL 16 и Python 3.12 запускаются в контейнерах. На компьютере отдельно устанавливать их не нужно.
 
 **1.** В корне проекта при первом запуске скопируйте `.env.example` в `.env`. В PowerShell используйте `Copy-Item .env.example .env`, на Linux и macOS — `cp .env.example .env`. В новом файле замените `change_me` на свой пароль из латинских букв и цифр. Если файл уже есть, сохраните его. Порт хоста можно поменять через `POSTGRES_PORT`.
