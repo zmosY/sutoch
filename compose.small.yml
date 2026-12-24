@@ -1,0 +1,9 @@
+# Optional limits for a small teaching server with one vCPU.
+services:
+  db:
+    command: ["postgres", "-c", "shared_buffers=32MB", "-c", "max_connections=30", "-c", "work_mem=2MB"]
+    mem_limit: 192m
+    cpus: 0.25
+  web:
+    mem_limit: 448m
+    cpus: 0.75

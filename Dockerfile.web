@@ -3,8 +3,12 @@ WORKDIR /app
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUTF8=1
 COPY requirements*.txt ./
 RUN pip install --no-cache-dir -r requirements-web.txt
+COPY src/download_model.py ./
+ARG SEMANTIC_SEARCH=1
+RUN if [ "$SEMANTIC_SEARCH" != "0" ]; then python download_model.py; fi
+ENV OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
 COPY booking_app.py reports.py ./
-COPY src/features.py src/auth.py src/web.py src/
+COPY src/features.py src/auth.py src/web.py src/semantic.py src/
 COPY src/site src/site
 COPY tests/test_web.py tests/
 USER nobody

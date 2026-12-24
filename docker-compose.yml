@@ -33,10 +33,14 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.web
+      args:
+        SEMANTIC_SEARCH: ${SEMANTIC_SEARCH:-1}
     depends_on:
       db:
         condition: service_healthy
-    environment: *connection
+    environment:
+      <<: *connection
+      SEMANTIC_SEARCH: ${SEMANTIC_SEARCH:-1}
     ports:
       - "127.0.0.1:${WEB_PORT:-8000}:8000"
     healthcheck:

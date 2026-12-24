@@ -13,6 +13,8 @@ nav .signup:hover,.cta:hover{background:#005248;color:white}
 .ideas{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0;justify-content:center}
 .ideas a{font-size:14px;color:#116359;border:1px solid #bddcd6;border-radius:20px;padding:6px 12px;text-decoration:none}
 .ideas a:hover,.ideas a:focus-visible{background:#dff4ef}
+.search .semantic{grid-column:1/-1;display:flex;align-items:center;gap:8px;cursor:pointer;color:#116359;font-size:14px}
+.search .semantic input{width:18px;height:18px;accent-color:#116359;margin:0}
 .results{margin:36px 0 18px}
 .results h2{margin:0}
 .outline{width:auto;background:white;color:var(--blue);border:1px solid var(--blue);font-size:15px}

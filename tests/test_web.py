@@ -10,6 +10,7 @@ from urllib.request import HTTPCookieProcessor, Request, build_opener
 
 from reports import host_report
 from src.auth import PUBLIC_ORIGIN, connect, hasher
+from src.semantic import ENABLED
 
 
 class Client:
@@ -75,6 +76,18 @@ class Website(unittest.TestCase):
         seaside = query + '&q=' + quote('Ищу студию у моря')
         self.assertIn(pid, [p['id'] for p in visitor(seaside)['results']])
         self.assertNotIn(pid, [p['id'] for p in visitor(seaside + quote(' с камином'))['results']])
+        semantic = seaside + '&ai=1'
+        result = visitor(semantic)
+        self.assertEqual(result['semantic'], ENABLED)
+        if ENABLED:
+            self.assertLessEqual(len(result['results']), 3)
+            self.assertTrue(db.execute("""
+                SELECT vector_dims(embedding)=1536 AND vector_norm(embedding)>0
+                FROM property_embeddings WHERE property_id=%s""", (pid,)).fetchone()[0])
+            db.execute("UPDATE properties SET description='Тихая бухта' WHERE id=%s", (pid,))
+            visitor(semantic)
+            self.assertIn('Тихая бухта', db.execute(
+                'SELECT document_text FROM property_embeddings WHERE property_id=%s', (pid,)).fetchone()[0])
         self.denied(422, guest, 'bookings', dict(body, guests=6))
         bid = guest('bookings', body)['id']
         self.addCleanup(db.execute, "DELETE FROM bookings WHERE id=%s AND property_id=%s", (bid, pid))
@@ -82,6 +95,7 @@ class Website(unittest.TestCase):
             WHERE id=%s AND property_id=%s AND status IN ('pending','confirmed')""", (bid, pid))
         self.assertNotIn(pid, [p['id'] for p in visitor(query)['results']])
         self.assertNotIn(pid, [p['id'] for p in visitor(seaside)['results']])
+        self.assertNotIn(pid, [p['id'] for p in visitor(semantic)['results']])
         self.denied(409, guest, 'bookings', body)
         self.denied(403, guest, f'bookings/{bid}/confirm', {})
         self.assertEqual(owner('host/dashboard?host_id=1')['bookings'][0][0], bid)

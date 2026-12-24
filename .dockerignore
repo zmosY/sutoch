@@ -11,3 +11,5 @@
 !tests/test_web.py
 !src/auth.py
 !src/features.py
+!src/download_model.py
+!src/semantic.py

@@ -44,8 +44,13 @@
 <div role="status"></div>
 </form></div>
 {% else %}
-<button>Найти</button></form>
+<button>Найти</button>
+{% if semantic_enabled %}
+<label class="semantic"><input type="checkbox" name="ai" value="1" {% if f.ai %}checked{% endif %}>Поиск по смыслу · ИИ</label>
+{% endif %}
+</form>
 <div class="ideas" role="group" aria-label="Примеры поиска">
+{% if semantic_enabled %}<a href="/?ai=1&amp;q=Хочу+отдохнуть+вдали+от+шума+города&amp;check_in={{f.check_in}}&amp;check_out={{f.check_out}}&amp;guests={{f.guests}}">✦ Вдали от шума города</a>{% endif %}
 {% for idea in ['У моря', 'В горах с камином', 'Студия в Питере', 'Дом с садом'] %}
 <a href="/?q={{idea|urlencode}}&amp;check_in={{f.check_in}}&amp;check_out={{f.check_out}}&amp;guests={{f.guests}}">{{idea}}</a>
 {% endfor %}
@@ -53,6 +58,8 @@
 </div>
 {% if f.error %}<p class="error">{{f.error}}</p>
 {% else %}
+{% if f.fallback %}<p>Поиск по смыслу временно недоступен. Показаны совпадения по словам.</p>
+{% elif f.ai and f.q %}<p>ИИ выбрал до трёх ближайших по смыслу вариантов. Проверьте удобства и расположение в карточке.</p>{% endif %}
 <div class="line results"><h2>Свободное жильё <small>· {{items|length}}</small></h2>
 {% if items %}<button type="button" class="outline" id="toggle-map" aria-expanded="false">Показать карту</button>{% endif %}</div>
 {% if items %}<div id="map" hidden></div><p id="map-note" hidden>Подложка карты недоступна. Адреса и цены есть в списке ниже.</p>{% endif %}

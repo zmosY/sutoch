@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from booking_app import BookingService, CHECK_IN, SEARCH_SQL
-from src import features
+from src import features, semantic
 from reports import host_report, money
 from fastapi.exceptions import RequestValidationError
 from src.auth import PUBLIC_ORIGIN, connect, current_user, signed_in, guest, owner, router, same_site
@@ -34,6 +34,7 @@ ROOT = Path(__file__).parent / "site"
 app.mount("/assets", StaticFiles(directory=ROOT / "assets"))
 templates = Environment(loader=FileSystemLoader(ROOT), autoescape=select_autoescape())
 templates.filters["money"] = money
+templates.globals["semantic_enabled"] = semantic.ENABLED
 # В учебных данных example.test зарезервирован для заглушек.
 PHOTOS = {"https://example.test/sochi/sea.jpg": "0.jpg",
           "https://example.test/sochi/kitchen.jpg": "2.jpg",
@@ -102,7 +103,7 @@ async def db_error(request: Request, exc: psycopg.Error):
 
 
 def stay(check_in: date | None = None, check_out: date | None = None,
-         guests: int = 2, q: str = ""):
+         guests: int = 2, q: str = "", ai: bool = False):
     start = check_in or max(CHECK_IN, date.today())
     end = check_out or min(start, date.max - timedelta(days=3)) + timedelta(days=3)
     error = None
@@ -112,7 +113,7 @@ def stay(check_in: date | None = None, check_out: date | None = None,
         error = "Заезд возможен с сегодняшнего дня, выезд должен быть позже заезда."
     if not 1 <= guests <= 100:
         error = "Укажите от 1 до 100 гостей."
-    return dict(check_in=start, check_out=end, guests=guests, q=q.strip(), error=error)
+    return dict(check_in=start, check_out=end, guests=guests, q=q.strip(), ai=ai, error=error)
 
 
 # Russian stemming handles inflections. Only expand terms from this curated
@@ -162,12 +163,19 @@ def listings(filters, property_id=None):
     if filters["error"]:
         return []
     with connect() as db, db.cursor(row_factory=dict_row) as cur:
-        if property_id is None:
-            cur.execute(*catalog_query(filters))
-        else:
+        rows = None
+        if property_id is not None:
             cur.execute(LISTINGS + " WHERE p.id=%s AND p.is_available", (property_id,))
+            rows = cur.fetchall()
+        elif filters["ai"] and filters["q"]:
+            cur.execute(*catalog_query(dict(filters, q="")))
+            rows = semantic.rank(cur, filters["q"], cur.fetchall())
+            filters["fallback"] = rows is None
+        if rows is None:
+            cur.execute(*catalog_query(filters))
+            rows = cur.fetchall()
         items = []
-        for p in cur.fetchall():
+        for p in rows:
             p.pop("search_text", None)
             p["photos"] = ["/assets/" + PHOTOS[url] if url in PHOTOS else url
                            for url in p["photos"] if url.startswith(("https://", "/assets/"))]
@@ -182,7 +190,8 @@ def listings(filters, property_id=None):
 def search(filters=Depends(stay)):
     if filters["error"]:
         raise HTTPException(422, filters["error"])
-    return {"results": listings(filters)}
+    items = listings(filters)
+    return {"results": items, "semantic": bool(filters["ai"] and filters["q"] and not filters.get("fallback"))}
 
 
 @app.get("/")
@@ -194,7 +203,7 @@ def catalog(request: Request, user=Depends(current_user), property_id: int | Non
     if property_id is not None and not items:
         raise HTTPException(404, "Жильё не найдено")
     return page("catalog", user=user, back=urlencode({"next": request.url.path + "?" + request.url.query}), items=items, f=filters, today=date.today(),
-                query=urlencode({k: v for k, v in filters.items() if k != "error"}),
+                query=urlencode({k: v for k, v in filters.items() if k not in ("error", "fallback") and v is not False}),
                 detail=property_id is not None)
 
 

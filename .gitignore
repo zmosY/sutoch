@@ -29,6 +29,8 @@ share/python-wheels/
 .env
 *.dump
 .sutoch-backups/
+model.onnx
+tokenizer.model
 .venv
 env/
 venv/

@@ -32,10 +32,7 @@ INSERT INTO property_amenities (property_id, amenity_id)
     SELECT 1, id FROM amenities WHERE name IN ('Wi-Fi', 'Кондиционер')
     UNION ALL SELECT 2, id FROM amenities WHERE name IN ('Wi-Fi', 'Лифт');
 
--- Тестовые ненулевые векторы для проверки типа и связей. Семантического смысла нет.
-INSERT INTO property_embeddings (property_id, embedding, document_text)
-    SELECT id, (ARRAY[id::real, 1::real] || array_fill(0::real, ARRAY[1534]))::vector, title
-    FROM properties;
+-- Векторы создаёт локальная модель при первом поиске по смыслу.
 
 INSERT INTO bookings (property_id, guest_id, guests_count, check_in_date, check_out_date, status)
 VALUES (1, 6, 2, '2026-11-20', '2026-11-25', 'confirmed'),
