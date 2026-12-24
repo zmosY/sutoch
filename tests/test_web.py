@@ -3,24 +3,30 @@ import json
 import secrets
 import unittest
 from datetime import date, timedelta
-from http.cookiejar import CookieJar
+from http.cookiejar import CookieJar, DefaultCookiePolicy
 from urllib.error import HTTPError
 from urllib.request import HTTPCookieProcessor, Request, build_opener
 
 from reports import host_report
-from src.auth import connect, hasher
+from src.auth import PUBLIC_ORIGIN, connect, hasher
 
 
 class Client:
     def __init__(self):
-        self.jar = CookieJar()
+        # TLS завершается на прокси Codespaces. Внутри тестового контейнера
+        # только loopback-запросы к серверу на порту 8000 имитируют этот прокси.
+        self.jar = CookieJar(DefaultCookiePolicy(secure_protocols=("https", "http")))
         self.browser = build_opener(HTTPCookieProcessor(self.jar))
 
     def __call__(self, path, data=None, headers=None):
+        origin = PUBLIC_ORIGIN or 'http://127.0.0.1:8000'
         req = Request('http://127.0.0.1:8000/api/' + path,
-                  data=json.dumps(data).encode() if data is not None else None,
-                  headers={'Content-Type': 'application/json', 'X-Sutoch': 'web', **(headers or {})})
+                      data=json.dumps(data).encode() if data is not None else None,
+                      headers={'Content-Type': 'application/json', 'X-Sutoch': 'web',
+                               'Origin': origin, **(headers or {})})
         with self.browser.open(req, timeout=10) as response:
+            if PUBLIC_ORIGIN and path in ('auth/register', 'auth/login'):
+                assert 'Secure' in response.headers['Set-Cookie']
             return json.load(response)
 
 
