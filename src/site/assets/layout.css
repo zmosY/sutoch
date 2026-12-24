@@ -10,6 +10,9 @@ nav .signup:hover,.cta:hover{background:#005248;color:white}
 .intro h1{font-size:clamp(34px,4vw,54px);margin-bottom:8px;letter-spacing:-.045em}
 .intro p{font-size:18px;color:#e3fcf4;margin:0}
 .search{margin:-60px 24px 0;position:relative;box-shadow:0 10px 24px #0e3c3810}
+.ideas{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0;justify-content:center}
+.ideas a{font-size:14px;color:#116359;border:1px solid #bddcd6;border-radius:20px;padding:6px 12px;text-decoration:none}
+.ideas a:hover,.ideas a:focus-visible{background:#dff4ef}
 .results{margin:36px 0 18px}
 .results h2{margin:0}
 .outline{width:auto;background:white;color:var(--blue);border:1px solid var(--blue);font-size:15px}

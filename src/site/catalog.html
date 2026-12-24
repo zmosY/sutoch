@@ -28,7 +28,7 @@
 {% else %}
 <div class="intro"><h1>Куда поедем?</h1><p>Квартиры и дома для коротких поездок</p></div>
 <form class="search box" action="/">
-<label>Город или удобство<input name="q" value="{{f.q}}" placeholder="Например, Сочи" maxlength="100"></label>
+<label>Где и что ищете?<input name="q" value="{{f.q}}" placeholder="Например, у моря" maxlength="100"></label>
 {% endif %}
 <label>Заезд<input name="check_in" type="date" min="{{today}}" value="{{f.check_in}}" required></label>
 <label>Выезд<input name="check_out" type="date" min="{{today}}" value="{{f.check_out}}" required></label>
@@ -45,6 +45,12 @@
 </form></div>
 {% else %}
 <button>Найти</button></form>
+<div class="ideas" role="group" aria-label="Примеры поиска">
+{% for idea in ['У моря', 'В горах с камином', 'Студия в Питере', 'Дом с садом'] %}
+<a href="/?q={{idea|urlencode}}&amp;check_in={{f.check_in}}&amp;check_out={{f.check_out}}&amp;guests={{f.guests}}">{{idea}}</a>
+{% endfor %}
+{% if f.q %}<a href="/?check_in={{f.check_in}}&amp;check_out={{f.check_out}}&amp;guests={{f.guests}}">Очистить запрос ×</a>{% endif %}
+</div>
 {% if f.error %}<p class="error">{{f.error}}</p>
 {% else %}
 <div class="line results"><h2>Свободное жильё <small>· {{items|length}}</small></h2>

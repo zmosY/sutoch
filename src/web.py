@@ -1,6 +1,7 @@
 """Локальная версия сайта. Общая база с консолью."""
 from datetime import date, timedelta
 from pathlib import Path
+import re
 from typing import Literal
 from urllib.parse import urlencode, urlsplit
 
@@ -105,6 +106,8 @@ def stay(check_in: date | None = None, check_out: date | None = None,
     start = check_in or max(CHECK_IN, date.today())
     end = check_out or min(start, date.max - timedelta(days=3)) + timedelta(days=3)
     error = None
+    if len(q) > 100 or "\x00" in q:
+        error = "Введите поисковый запрос до 100 символов без нулевых байтов."
     if start < date.today() or end <= start:
         error = "Заезд возможен с сегодняшнего дня, выезд должен быть позже заезда."
     if not 1 <= guests <= 100:
@@ -112,21 +115,60 @@ def stay(check_in: date | None = None, check_out: date | None = None,
     return dict(check_in=start, check_out=end, guests=guests, q=q.strip(), error=error)
 
 
+# Russian stemming handles inflections. Only expand terms from this curated
+# vocabulary: a river embankment alone is not evidence of a seaside listing.
+CONCEPTS = (
+    ("море моря морю морем побережье побережья побережью пляж пляжа пляжу пляжем пляже бухта бухты бухте бухтой",
+     "море | побережье | пляж | бухта | приморский"),
+    ("горы горах гор гора горе горами горный горное", "гора | горный | горнолыжный"),
+    ("питер питере питера спб петербург петербурге", "петербург | спб | питер"),
+    ("мск", "москва"),
+    ("интернет интернетом вайфай вайфаем wifi", "wifi | интернет | (wi & fi) | вайфай"),
+)
+EXPANSIONS = {word: expression for words, expression in CONCEPTS for word in words.split()}
+FILLER = set("хочу ищу снять сниму нужен нужна нужно жилье рядом недалеко около возле близко".split())
+
+
+def catalog_query(filters):
+    sql = "WITH free AS (" + SEARCH_SQL + ") " + LISTINGS + " JOIN free ON free.id=p.id"
+    if not filters["q"]:
+        return sql + " ORDER BY p.id", filters
+    params = dict(filters)
+    normalized = re.sub(r"\b(?:wi[- ]fi|вай[- ]фай)\b", "wifi", filters["q"].casefold().replace("ё", "е"))
+    words = [w for w in re.findall(r"\w+", normalized) if w not in FILLER]
+    params["literal"] = " ".join(w for w in words if w not in EXPANSIONS)
+    parts = ["plainto_tsquery('russian', %(literal)s)"]
+    for expr in dict.fromkeys(EXPANSIONS[w] for w in words if w in EXPANSIONS):
+        key = f"concept{len(parts)}"
+        params[key] = expr
+        parts.append(f"to_tsquery('russian', %({key})s)")
+    # Keep the original substring match, including partial names and addresses.
+    return f"""
+        WITH candidates AS ({sql}), documents AS (
+            SELECT c.*, concat_ws(' ', address, title, description,
+                   array_to_string(amenities, ' ')) AS search_text FROM candidates c
+        ), terms AS (
+            SELECT {' && '.join(parts)} AS expanded, plainto_tsquery('russian', %(q)s) AS original
+        )
+        SELECT d.* FROM documents d CROSS JOIN terms
+        CROSS JOIN LATERAL (SELECT to_tsvector('russian', search_text) AS tokens,
+                            strpos(lower(search_text), lower(%(q)s)) > 0 AS exact) matches
+        WHERE exact OR tokens @@ expanded
+        ORDER BY exact DESC, (tokens @@ original) DESC, ts_rank(tokens, expanded) DESC, id
+    """, params
+
+
 def listings(filters, property_id=None):
     if filters["error"]:
         return []
     with connect() as db, db.cursor(row_factory=dict_row) as cur:
         if property_id is None:
-            sql = "WITH free AS (" + SEARCH_SQL + ") " + LISTINGS + """
-                JOIN free ON free.id=p.id ORDER BY p.id"""
-            cur.execute(sql, filters)
+            cur.execute(*catalog_query(filters))
         else:
             cur.execute(LISTINGS + " WHERE p.id=%s AND p.is_available", (property_id,))
         items = []
         for p in cur.fetchall():
-            text = " ".join([p["address"], p["title"], p["description"] or "", *p["amenities"]])
-            if property_id is None and filters["q"].casefold() not in text.casefold():
-                continue
+            p.pop("search_text", None)
             p["photos"] = ["/assets/" + PHOTOS[url] if url in PHOTOS else url
                            for url in p["photos"] if url.startswith(("https://", "/assets/"))]
             p["total"] = p["price_per_night"] * (filters["check_out"]-filters["check_in"]).days

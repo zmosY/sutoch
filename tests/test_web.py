@@ -5,6 +5,7 @@ import unittest
 from datetime import date, timedelta
 from http.cookiejar import CookieJar, DefaultCookiePolicy
 from urllib.error import HTTPError
+from urllib.parse import quote
 from urllib.request import HTTPCookieProcessor, Request, build_opener
 
 from reports import host_report
@@ -56,7 +57,7 @@ class Website(unittest.TestCase):
         """, (host_email, hasher.hash(password))).fetchone()[0]
         pid = db.execute("""
             INSERT INTO properties (host_id,title,price_per_night,latitude,longitude,address,max_guests)
-            VALUES (%s,'Тест',7500,0,0,'Тест',2) RETURNING id
+            VALUES (%s,'Студия у бухты',7500,0,0,'Тест',2) RETURNING id
         """, (host_id,)).fetchone()[0]
         self.addCleanup(db.execute, "DELETE FROM properties WHERE id=%s", (pid,))
         body = dict(property_id=pid, guests=2, check_in=str(start), check_out=str(end))
@@ -71,12 +72,16 @@ class Website(unittest.TestCase):
         owner('auth/login', dict(email=host_email, password=password))
         self.denied(403, owner, 'bookings', body)
         self.assertIn(pid, [p['id'] for p in visitor(query)['results']])
+        seaside = query + '&q=' + quote('Ищу студию у моря')
+        self.assertIn(pid, [p['id'] for p in visitor(seaside)['results']])
+        self.assertNotIn(pid, [p['id'] for p in visitor(seaside + quote(' с камином'))['results']])
         self.denied(422, guest, 'bookings', dict(body, guests=6))
         bid = guest('bookings', body)['id']
         self.addCleanup(db.execute, "DELETE FROM bookings WHERE id=%s AND property_id=%s", (bid, pid))
         self.addCleanup(db.execute, """UPDATE bookings SET status='cancelled'
             WHERE id=%s AND property_id=%s AND status IN ('pending','confirmed')""", (bid, pid))
         self.assertNotIn(pid, [p['id'] for p in visitor(query)['results']])
+        self.assertNotIn(pid, [p['id'] for p in visitor(seaside)['results']])
         self.denied(409, guest, 'bookings', body)
         self.denied(403, guest, f'bookings/{bid}/confirm', {})
         self.assertEqual(owner('host/dashboard?host_id=1')['bookings'][0][0], bid)
