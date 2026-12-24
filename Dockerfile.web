@@ -4,7 +4,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUTF8=1
 COPY requirements*.txt ./
 RUN pip install --no-cache-dir -r requirements-web.txt
 COPY booking_app.py reports.py ./
-COPY src/auth.py src/web.py src/
+COPY src/features.py src/auth.py src/web.py src/
 COPY src/site src/site
 COPY tests/test_web.py tests/
 USER nobody

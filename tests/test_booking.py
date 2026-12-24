@@ -43,8 +43,10 @@ class BookingTests(unittest.TestCase):
         self.assertEqual(len(rows), 2)
         self.assertEqual(totals[0][2:], (1, 37500))
         rows, totals = host_report(self.db, 2)
-        self.assertFalse(rows)
-        self.assertEqual(len(totals), 1)
+        other_before = rows, totals
+        self.assertTrue(all(row[6] == "completed" for row in rows))
+        self.assertGreaterEqual(len(totals), 1)
+        self.assertTrue(all(t[2:] == (0, 0) for t in totals))
         self.assertEqual(totals[0][2:], (0, 0))
 
         bid, status, amount = self.svc.create(1, 5, 2, CHECK_IN, CHECK_OUT)
@@ -53,7 +55,7 @@ class BookingTests(unittest.TestCase):
         self.svc.confirm(bid)
         rows, totals = host_report(self.db, 1)
         self.assertEqual(totals[0][2:], (2, 60000))
-        self.assertFalse(host_report(self.db, 2)[0])
+        self.assertEqual(host_report(self.db, 2), other_before)
         with tempfile.TemporaryDirectory() as folder:
             filename = Path(folder) / "summary.csv"
             export_totals(filename, totals)

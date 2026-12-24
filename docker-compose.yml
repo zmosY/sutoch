@@ -12,6 +12,7 @@ services:
       - ./db_schema_postgres.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
       - ./sql/start_data.sql:/docker-entrypoint-initdb.d/02_start_data.sql:ro
       - ./sql/rules.sql:/docker-entrypoint-initdb.d/03_rules.sql:ro
+      - ./sql/catalog.sql:/docker-entrypoint-initdb.d/04_catalog.sql:ro
       - ./sql:/sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]

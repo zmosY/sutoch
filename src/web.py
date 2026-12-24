@@ -14,12 +14,14 @@ from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from booking_app import BookingService, CHECK_IN, SEARCH_SQL
+from src import features
 from reports import host_report, money
 from fastapi.exceptions import RequestValidationError
 from src.auth import connect, current_user, signed_in, guest, owner, router, same_site
 
 app = FastAPI(title="Суточно · PostgreSQL", docs_url=None, redoc_url=None)
 app.include_router(router)
+app.include_router(features.router)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])
 ROOT = Path(__file__).parent / "site"
 app.mount("/assets", StaticFiles(directory=ROOT / "assets"))
@@ -57,7 +59,7 @@ async def privacy(request: Request, call_next):
     response = await call_next(request)
     response.headers["Cache-Control"] = "no-store"
     response.headers["X-Frame-Options"] = "DENY"
-    response.headers["Content-Security-Policy"] = "default-src 'self'; img-src 'self' https:; form-action 'self'; base-uri 'none'"
+    response.headers["Content-Security-Policy"] = "default-src 'self'; img-src 'self' https: data:; style-src 'self' 'unsafe-inline'; form-action 'self'; base-uri 'none'"
     return response
 
 
@@ -120,7 +122,7 @@ def listings(filters, property_id=None):
             if property_id is None and filters["q"].casefold() not in text.casefold():
                 continue
             p["photos"] = ["/assets/" + PHOTOS[url] if url in PHOTOS else url
-                           for url in p["photos"] if url.startswith("https://")]
+                           for url in p["photos"] if url.startswith(("https://", "/assets/"))]
             p["total"] = p["price_per_night"] * (filters["check_out"]-filters["check_in"]).days
             if property_id is not None:
                 p["reviews"] = cur.execute(REVIEWS + " WHERE b.property_id=%s", (property_id,)).fetchall()
@@ -175,7 +177,8 @@ def dashboard(host_id):
         """, (host_id,)).fetchall()
         reviews = cur.execute(REVIEWS + " JOIN properties p ON p.id=b.property_id WHERE p.host_id=%s",
                               (host_id,)).fetchall()
-        return dict(bookings=rows, totals=totals, messages=messages,
+        visible = {r[0]:r[1] for r in db.execute("SELECT id,is_available FROM properties WHERE host_id=%s", (host_id,))}
+        return dict(visible=visible, today=date.today(), bookings=rows, totals=totals, messages=messages,
                     reviews=reviews, confirmed=sum(t[2] for t in totals), amount=sum(t[3] for t in totals))
 
 
@@ -206,12 +209,13 @@ def trips(user=Depends(current_user)):
             FROM bookings b JOIN properties p ON b.property_id=p.id
             JOIN users u ON u.id=p.host_id WHERE b.guest_id=%s ORDER BY b.id DESC
         """, (user["id"],)).fetchall()
-    return page("host", user=user, bookings=rows)
+        reviewed = {r[0] for r in db.execute("SELECT booking_id FROM reviews JOIN bookings ON bookings.id=booking_id WHERE guest_id=%s", (user["id"],))}
+    return page("host", user=user, bookings=rows, reviewed=reviewed)
 
 
 @app.post("/api/bookings/{bid}/{action}", dependencies=[Depends(same_site)])
-def change(bid: int, action: Literal["confirm", "cancel"], user=Depends(signed_in)):
-    if action == "confirm" and user["role"] != "host":
+def change(bid: int, action: Literal["confirm", "cancel", "complete"], user=Depends(signed_in)):
+    if action in ("confirm","complete") and user["role"] != "host":
         raise HTTPException(403, "Заявку подтверждает хозяин")
     with connect() as db, db.transaction():
         row = db.execute("""
@@ -224,6 +228,32 @@ def change(bid: int, action: Literal["confirm", "cancel"], user=Depends(signed_i
         service = BookingService(db)
         if action == "confirm":
             service.confirm(bid)
+        elif action == "complete":
+            changed = db.execute("""UPDATE bookings SET status='completed'
+                WHERE id=%s AND status='confirmed' AND check_out_date <= CURRENT_DATE RETURNING id""", (bid,))
+            if not changed.fetchone():
+                raise HTTPException(409, "Завершить подтверждённую поездку можно со дня выезда")
         else:
             service.cancel(bid)
     return {"ok": True}
+
+
+@app.get("/host/new")
+@app.get("/host/edit/{pid}")
+def editor(pid: int | None = None, user=Depends(owner)):
+    data = features.editor(user["id"], pid)
+    photo = data["item"].get("photo")
+    if photo in PHOTOS:
+        data["item"]["photo"] = "/assets/" + PHOTOS[photo]
+    return page("editor", user=user, **data)
+
+
+@app.get("/messages")
+def mailbox(chat: int | None = None, user=Depends(signed_in)):
+    threads = features.inbox(user["id"])
+    if chat is None and threads:
+        chat = threads[0]["id"]
+    active = next((t for t in threads if t["id"] == chat), None)
+    if chat is not None and not active:
+        raise HTTPException(404, "Диалог не найден")
+    return page("messages", user=user, threads=threads, active=active)

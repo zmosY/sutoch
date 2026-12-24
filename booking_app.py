@@ -178,6 +178,11 @@ def show_summary(svc: BookingService, host_id: int) -> None:
 
 def run_scenario(svc: BookingService, pause: bool = False) -> bool:
     """Полный сценарий защиты; результат сверяется с таблицей из docs/architecture.md."""
+    def show_results() -> None:
+        rows = svc.search(CHECK_IN, CHECK_OUT, GUESTS)
+        print(f"Свободно объектов: {len(rows)}. В кадре первые {min(3, len(rows))}.")
+        show_search(rows[:3])
+
     def wait_for_presenter() -> None:
         if pause:
             input("\nНажмите Enter для следующего шага… ")
@@ -196,7 +201,7 @@ def run_scenario(svc: BookingService, pause: bool = False) -> bool:
 
     try:
         print(f"\n[1] Начало. Поиск на {CHECK_IN}–{CHECK_OUT}, гостей: {GUESTS}")
-        show_search(svc.search(CHECK_IN, CHECK_OUT, GUESTS))
+        show_results()
         show_summary(svc, HOST_ID)
         snapshot("Начало", ("Есть", 1, Decimal(37500)))
         wait_for_presenter()
@@ -208,7 +213,7 @@ def run_scenario(svc: BookingService, pause: bool = False) -> bool:
         if status != "pending" or total != Decimal(22500):
             print("Ожидалась заявка pending на 22 500 ₽.")
             return False
-        show_search(svc.search(CHECK_IN, CHECK_OUT, GUESTS))
+        show_results()
         snapshot("Создана заявка pending", ("Нет", 1, Decimal(37500)))
         wait_for_presenter()
 
@@ -233,7 +238,7 @@ def run_scenario(svc: BookingService, pause: bool = False) -> bool:
         print(f"\n[5] Отменяем заявку · CALL cancel_booking({booking_id})")
         svc.cancel(booking_id)
         show_booking(svc.get(booking_id))
-        show_search(svc.search(CHECK_IN, CHECK_OUT, GUESTS))
+        show_results()
         show_summary(svc, HOST_ID)
         svc.delete_cancelled(booking_id)
         print(f"Заявка №{booking_id} удалена.")

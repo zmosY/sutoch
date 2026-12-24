@@ -10,3 +10,4 @@
 !src/site/**
 !tests/test_web.py
 !src/auth.py
+!src/features.py

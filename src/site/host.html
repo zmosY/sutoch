@@ -6,10 +6,14 @@
 <h1>{{title}}</h1>
 <p>{{user.first_name}} · {{user.email}}</p>
 {% if is_host %}
+<div class="line results"><h2>Моё жильё</h2><a class="cta" href="/host/new">+ Добавить жильё</a></div>
+<div class="inventory">
 {% for id,title,count,total in totals %}
-<div class="box line"><div><small>Моё жильё</small><h3><a href="/property/{{id}}">{{title}}</a></h3></div>
+<div class="box line"><div><small>{{'Опубликовано' if visible[id] else 'Скрыто'}}</small><h3>{% if visible[id] %}<a href="/property/{{id}}">{{title}}</a>{% else %}{{title}}{% endif %}</h3>
+<a href="/host/edit/{{id}}">Редактировать</a></div>
 <div><small>Подтверждено · {{count}}</small><h2>{{total|money}}</h2></div></div>
-{% endfor %}
+{% else %}<p>Добавьте первое объявление, чтобы принимать бронирования.</p>{% endfor %}
+</div>
 <h2>Бронирования</h2>{% endif %}
 <div role="status"></div>
 {% for id,title,guest,n,start,end,state,amount in bookings %}
@@ -20,10 +24,20 @@
 <span class="{{state}}">{{{'confirmed':'Подтверждено','cancelled':'Отменено','pending':'Ожидает','completed':'Завершено'}[state]}}</span>
 <div>{% if state in ['pending','confirmed'] %}
 {% if is_host and state=='pending' %}<button data-url="/api/bookings/{{id}}/confirm">Подтвердить</button>{% endif %}
+{% if is_host and state=='confirmed' and end<=today %}<button data-url="/api/bookings/{{id}}/complete">Завершить</button>{% endif %}
 <button class="secondary" data-url="/api/bookings/{{id}}/cancel">Отменить</button>
+{% elif not is_host and state=='completed' %}
+{% if id in reviewed %}<small>Отзыв оставлен</small>{% else %}<button data-review="{{id}}">Оставить отзыв</button>{% endif %}
 {% endif %}</div></div>
+{% if not is_host and state=='completed' and id not in reviewed %}
+<form hidden id="review-{{id}}" class="box stack" data-send="/api/reviews/{{id}}">
+<h3>Отзыв о поездке · {{title}}</h3>
+<div class="scores">{% for key,name in [('location','Расположение'),('cleanliness','Чистота'),('value','Цена и качество')] %}
+<label>{{name}}<select name="{{key}}" required><option value="">Оценка</option>{% for n in range(10,0,-1) %}<option value="{{n}}">{{n}} из 10</option>{% endfor %}</select></label>
+{% endfor %}</div><label>Впечатления<textarea name="comment" maxlength="2000" required></textarea></label><button>Опубликовать отзыв</button><div role="status"></div></form>
+{% endif %}
 {% else %}<p>Бронирований пока нет.</p>{% endfor %}
-{% if is_host %}<div class="cards"><section><h2>Сообщения</h2>
+{% if is_host %}<div class="cards"><section><h2><a href="/messages">Сообщения →</a></h2>
 {% for m in messages %}<b>{{m.first_name}}</b> · {{m.title}}<p>{{m.message_text}}</p>{% else %}Сообщений пока нет{% endfor %}</section>
 <section><h2>Отзывы</h2>{% for r in reviews %}<b>{{r.first_name}} · {{r.score}} / 10</b><p>{{r.comment}}</p>{% else %}Отзывов пока нет{% endfor %}</section></div>
 {% endif %}

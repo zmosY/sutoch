@@ -1,4 +1,5 @@
 """Учётные записи и серверные сессии локального сайта."""
+from typing import Literal
 import getpass
 import hashlib
 import os
@@ -94,6 +95,7 @@ class Credentials(BaseModel):
 
 
 class Registration(Credentials):
+    role: Literal["guest", "host"] = "guest"
     first_name: str = Field(max_length=100)
 
 
@@ -133,12 +135,12 @@ def register(data: Registration, request: Request, response: Response):
     with connect() as db, db.transaction():
         row = db.execute("""
             INSERT INTO users (first_name,email,password_hash,role)
-            VALUES (%s,%s,%s,'guest') ON CONFLICT DO NOTHING RETURNING id
-        """, (name, email, hasher.hash(password))).fetchone()
+            VALUES (%s,%s,%s,%s) ON CONFLICT DO NOTHING RETURNING id
+        """, (name, email, hasher.hash(password), data.role)).fetchone()
         if not row:
             raise HTTPException(409, "Не удалось создать аккаунт. Попробуйте войти.")
         token_response(db, row[0], request, response)
-    return {"role": "guest"}
+    return {"role": data.role}
 
 
 @router.post("/login")

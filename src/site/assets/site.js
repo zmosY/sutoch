@@ -1,5 +1,5 @@
 const booking = document.querySelector('#booking');
-const statusBox = document.querySelector('[role=status]');
+const statusBox = (booking || document).querySelector('[role=status]');
 const day = 86400000;
 
 async function post(url, data) {

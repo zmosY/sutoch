@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Сообщения · Суточно{% endblock %}
+{% block content %}
+<h1>Сообщения</h1>
+{% if active %}
+<div class="mailbox">
+<aside>{% for t in threads %}<a href="/messages?chat={{t.id}}" class="{{'chosen' if t.id==active.id}}">{{t.first_name}} {% if t.unread and t.id!=active.id %}· {{t.unread}} новых{% endif %}<small>{{t.title}}</small></a>{% endfor %}</aside>
+<section class="box stack"><h3>{{active.first_name}} · {{active.title}}</h3>
+<div id="history" role="log" aria-live="polite"></div>
+<form data-send="/api/chats/{{active.id}}" id="reply">
+<textarea aria-label="Сообщение" required name="text" maxlength="2000" placeholder="Напишите сообщение"></textarea>
+<button>Отправить</button><div role="status"></div></form></section>
+</div>
+{% else %}<p>Диалогов пока нет. {% if user.role=='guest' %}Откройте объявление в <a href="/">каталоге</a> и напишите хозяину.{% else %}Здесь будут вопросы гостей о вашем жилье.{% endif %}</p>{% endif %}
+{% endblock %}

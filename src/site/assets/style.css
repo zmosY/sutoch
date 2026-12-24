@@ -1,6 +1,6 @@
 *{box-sizing:border-box}
-:root{--ink:#172e47;--blue:#065bc6;--grey:#52667c;--edge:#dae3ed}
-body{margin:0;background:#f6f8fb;color:var(--ink);font:16px/1.5 "Segoe UI",Arial,sans-serif}
+:root{--ink:#142f32;--blue:#006e62;--grey:#526b6e;--edge:#dce7e5}
+body{margin:0;background:#fafcfb;color:var(--ink);font:16px/1.5 "Segoe UI",Arial,sans-serif}
 header{background:white;border-bottom:1px solid var(--edge)}
 nav,main,footer{width:min(1120px,92%);margin:auto}
 nav,.line,.tabs,.logo{display:flex;align-items:center;gap:22px}
@@ -24,7 +24,7 @@ input,button{display:block;width:100%;font:inherit;font-size:16px;min-width:0;he
 input{margin-top:5px;border:1px solid #becddd;background:white;color:var(--ink);font-weight:400}
 label{font-weight:600;font-size:14px;min-width:0}
 button{color:white;background:var(--blue);font-weight:600;cursor:pointer;border:none}
-button:hover{background:#014796}
+button:hover{background:#03544d}
 button:disabled{background:#658bb9;cursor:default}
 .cards,.detail{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:26px}
 .card{display:flex;flex-direction:column;color:var(--ink);transition:box-shadow .2s}
@@ -49,7 +49,7 @@ strong{font-size:22px}
 .row{display:grid;grid-template-columns:1.3fr 1fr .6fr .7fr 1fr;margin:10px 0;gap:12px;padding:16px;font-size:15px}
 .row:target{border-color:var(--blue)}
 .row button{font-size:14px;height:36px}
-.secondary{background:#eef4fc;color:#114784;margin-top:4px}
+.secondary{background:#edf5f3;color:var(--blue);margin-top:4px}
 .secondary:hover{background:#fce5e5;color:#8e2537}
 .pending{color:#925000}
 .cancelled{color:var(--grey)}
@@ -63,7 +63,7 @@ strong{font-size:22px}
 nav{gap:12px;font-size:13px;height:auto;flex-wrap:wrap;padding:16px 0}
 .logo{font-size:22px}
 .cards,.detail{grid-template-columns:1fr}
-.detail form{grid-row:1;position:static}
+.detail #booking{grid-row:1;position:static}
 .box,.row{padding:15px}
 .line{gap:10px}
 .search{gap:10px}
@@ -78,7 +78,7 @@ main{padding-top:24px}
 .auth h1{font-size:30px;margin:0}
 .auth small{margin:0}
 .auth a{text-align:center}
-#logout{width:auto;height:36px;font-size:14px;background:#eef4fc;color:var(--blue)}
+#logout{width:auto;height:36px;font-size:14px;background:#e5f6ef;color:var(--blue)}
 .identity{max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cta{background:var(--blue);color:white;padding:12px;border-radius:10px;text-align:center;font-weight:600}
 @media(max-width:800px){.identity{display:none}.logo{width:100%}nav{flex-wrap:wrap;height:auto;padding:12px 0;gap:10px}}

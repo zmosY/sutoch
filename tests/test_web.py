@@ -56,7 +56,7 @@ class Website(unittest.TestCase):
         body = dict(property_id=pid, guests=2, check_in=str(start), check_out=str(end))
         self.denied(401, visitor, 'bookings', body)
         self.denied(401, visitor, 'host/dashboard')
-        self.denied(422, visitor, 'auth/register', dict(account, role='host'))
+        self.denied(422, visitor, 'auth/register', dict(account, role='admin'))
         self.denied(403, visitor, 'auth/register', account, {'Origin': 'https://other.invalid'})
         self.assertEqual(guest('auth/register', account)['role'], 'guest')
         self.denied(409, visitor, 'auth/register', dict(account, email=creds['email'].upper()))
@@ -74,7 +74,10 @@ class Website(unittest.TestCase):
         self.denied(409, guest, 'bookings', body)
         self.denied(403, guest, f'bookings/{bid}/confirm', {})
         self.assertEqual(owner('host/dashboard?host_id=1')['bookings'][0][0], bid)
+        review = dict(location=9, cleanliness=8, value=9, comment='Отлично')
+        self.denied(409, guest, f'reviews/{bid}', review)
         owner(f'bookings/{bid}/confirm', {})
+        self.denied(409, owner, f'bookings/{bid}/complete', {})
         self.assertEqual(host_report(db, host_id)[1][0][3], 22500)
         guest('auth/logout', {})
         self.denied(401, guest, f'bookings/{bid}/cancel', {})
@@ -82,3 +85,43 @@ class Website(unittest.TestCase):
         guest(f'bookings/{bid}/cancel', {})
         self.assertEqual(host_report(db, host_id)[1][0][3], 0)
         self.assertIn(pid, [p['id'] for p in visitor(query)['results']])
+
+    def test_listing_and_private_chat(self):
+        db = connect()
+        self.addCleanup(db.close)
+        host, guest, outsider = Client(), Client(), Client()
+        for client, role in [(host, 'host'), (guest, 'guest'), (outsider, 'host')]:
+            email = secrets.token_hex(10) + '@example.org'
+            result = client('auth/register', dict(first_name='Тест', role=role, email=email,
+                                                  password=secrets.token_urlsafe(24)))
+            self.addCleanup(db.execute, 'DELETE FROM users WHERE email=%s', (email,))
+            self.assertEqual(result['role'], role)
+        data = dict(title='Тестовая студия', address='Казань, ул. Баумана',
+                    type='apartment', price_per_night=4200, max_guests=3,
+                    latitude=55.79, longitude=49.12, photo='/assets/7.jpg',
+                    is_available=True, amenities=[])
+        self.denied(403, guest, 'properties', data)
+        pid = host('properties', data)['id']
+        self.addCleanup(db.execute, 'DELETE FROM properties WHERE id=%s', (pid,))
+        url = f'properties/{pid}'
+        self.denied(404, outsider, url, data)
+        self.denied(404, outsider, url + '/delete', {})
+        host(url, dict(data, price_per_night=5555))
+        self.assertEqual(db.execute('SELECT price_per_night FROM properties WHERE id=%s', (pid,)).fetchone()[0], 5555)
+        chat = guest(f'contact/{pid}', dict(text='Свободно?'))['id']
+        self.addCleanup(db.execute, 'DELETE FROM chats WHERE id=%s', (chat,))
+        self.denied(404, outsider, f'chats/{chat}')
+        self.denied(404, outsider, f'chats/{chat}', dict(text='Нет'))
+        self.assertEqual(host('unread')['count'], 1)
+        last = host(f'chats/{chat}')[-1]['id']
+        host(f'chats/{chat}/read?through={last}', {})
+        self.assertEqual(host('unread')['count'], 0)
+        host(f'chats/{chat}', dict(text='Да'))
+        self.assertEqual([m['mine'] for m in guest(f'chats/{chat}')], [True, False])
+        self.denied(409, host, url + '/delete', {})
+        host(url, dict(data, is_available=False))
+        self.assertNotIn(pid, [p['id'] for p in guest('search')['results']])
+        fresh = host('properties', data)['id']
+        self.addCleanup(db.execute, 'DELETE FROM properties WHERE id=%s', (fresh,))
+        host(f'properties/{fresh}/delete', {})
+        self.assertIsNone(db.execute('SELECT 1 FROM properties WHERE id=%s', (fresh,)).fetchone())

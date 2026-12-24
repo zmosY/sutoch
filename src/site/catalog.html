@@ -12,6 +12,12 @@
 <h2>Хозяин · {{p.owner}}</h2>
 <p>{{p.amenities|join(' · ')}}</p>
 {% if p.description %}<p>{{p.description}}</p>{% endif %}
+{% if user and user.role=='guest' %}
+<details class="box"><summary>Написать хозяину</summary>
+<form data-send="/api/contact/{{p.id}}" class="stack">
+<label>Сообщение<textarea required maxlength="2000" name="text" placeholder="Например, возможен ли ранний заезд?"></textarea></label>
+<button>Отправить</button><div role="status"></div></form></details>
+{% endif %}
 <h2>Отзывы гостей</h2>
 {% for review in p.reviews %}<p><b>{{review.first_name}} · {{review.score}} / 10</b></p>{{review.comment}}
 {% if review.host_reply %}<p>Ответ хозяина · {{review.host_reply}}</p>{% endif %}
@@ -20,7 +26,7 @@
 <form id="booking" class="box" data-id="{{p.id}}" data-price="{{p.price_per_night}}">
 <h2>{{p.price_per_night|money}} <small>за ночь</small></h2>
 {% else %}
-<h1>Куда поедем?</h1>
+<div class="intro"><h1>Куда поедем?</h1><p>Квартиры и дома для коротких поездок</p></div>
 <form class="search box" action="/">
 <label>Город или удобство<input name="q" value="{{f.q}}" placeholder="Например, Сочи" maxlength="100"></label>
 {% endif %}
@@ -41,11 +47,13 @@
 <button>Найти</button></form>
 {% if f.error %}<p class="error">{{f.error}}</p>
 {% else %}
-<h2>Свободное жильё <small>· {{items|length}}</small></h2>
-<div class="cards">
+<div class="line results"><h2>Свободное жильё <small>· {{items|length}}</small></h2>
+{% if items %}<button type="button" class="outline" id="toggle-map" aria-expanded="false">Показать карту</button>{% endif %}</div>
+{% if items %}<div id="map" hidden></div><p id="map-note" hidden>Подложка карты недоступна. Адреса и цены есть в списке ниже.</p>{% endif %}
+<div class="cards listings">
 {% for p in items %}
-<a class="card" href="/property/{{p.id}}?{{query}}">
-<div class="cover">{% if p.photos %}<img src="{{p.photos[0]}}" alt="{{p.title}}">{% endif %}
+<a class="card" data-lat="{{p.latitude}}" data-lon="{{p.longitude}}" data-price="{{p.price_per_night|money}}" data-label="{{p.title}}" href="/property/{{p.id}}?{{query}}">
+<div class="cover">{% if p.photos %}<img loading="{{'eager' if loop.index<=3 else 'lazy'}}" src="{{p.photos[0]}}" alt="{{p.title}}">{% endif %}
 <span>{{p.address.split(',')[0]}}</span></div>
 <div class="line"><small>До {{p.max_guests}} гостей</small><b>{{'★ ' ~ p.score if p.score else 'Пока без оценок'}}</b></div>
 <h3>{{p.title}}</h3>
