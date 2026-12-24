@@ -36,5 +36,5 @@ for attempt in {1..60}; do
   sleep 1
 done
 docker compose config --quiet
-docker compose up -d --build --wait db web
+docker compose up -d --wait --wait-timeout 120 db web
 echo "Сайт готов: $origin"

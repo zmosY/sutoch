@@ -6,6 +6,5 @@
     "8000": {"label": "Суточно", "onAutoForward": "notify"},
     "5432": {"onAutoForward": "ignore"}
   },
-  "postStartCommand": "bash .devcontainer/start.sh",
-  "waitFor": "postStartCommand"
+  "postStartCommand": "bash .devcontainer/start.sh"
 }
