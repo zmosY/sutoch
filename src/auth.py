@@ -18,6 +18,7 @@ from psycopg.rows import dict_row
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 COOKIE = "sutoch_session"
+PUBLIC_ORIGIN = os.getenv("PUBLIC_ORIGIN", "").rstrip("/")
 LIFETIME = 12 * 3600
 hasher = PasswordHasher()
 dummy = hasher.hash(secrets.token_urlsafe(32))
@@ -47,7 +48,7 @@ def same_site(request: Request):
     origin = request.headers.get("origin")
     if (request.headers.get("X-Sutoch") != "web"
             or request.headers.get("Sec-Fetch-Site") == "cross-site"
-            or (origin and origin != str(request.base_url).rstrip("/"))):
+            or (origin and origin != (PUBLIC_ORIGIN or str(request.base_url).rstrip("/")))):
         raise HTTPException(403, "Выполните действие на сайте")
 
 
@@ -118,7 +119,8 @@ def token_response(db, uid, request, response):
     db.execute("""INSERT INTO web_sessions VALUES (%s,%s,now()+make_interval(secs=>%s))""",
                (digest(token), uid, LIFETIME))
     response.set_cookie(COOKIE, token, max_age=LIFETIME, httponly=True,
-                        secure=request.url.scheme == "https", samesite="lax")
+                        secure=PUBLIC_ORIGIN.startswith("https://") or request.url.scheme == "https",
+                        samesite="lax")
 
 
 @router.post("/register", status_code=201)

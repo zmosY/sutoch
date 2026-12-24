@@ -27,6 +27,8 @@ share/python-wheels/
 
 # Virtual environments
 .env
+*.dump
+.sutoch-backups/
 .venv
 env/
 venv/

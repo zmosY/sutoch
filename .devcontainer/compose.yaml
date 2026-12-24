@@ -1,0 +1,8 @@
+services:
+  db:
+    ports: !reset []
+    volumes:
+      - ${SUTOCH_PGDATA:?Run .devcontainer/start.sh}:/var/lib/postgresql/data
+  web:
+    environment:
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?Missing Codespaces URL}

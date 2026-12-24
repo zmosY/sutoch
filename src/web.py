@@ -2,7 +2,7 @@
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Literal
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 import psycopg
 from fastapi import Depends, FastAPI, HTTPException, Request
@@ -17,12 +17,18 @@ from booking_app import BookingService, CHECK_IN, SEARCH_SQL
 from src import features
 from reports import host_report, money
 from fastapi.exceptions import RequestValidationError
-from src.auth import connect, current_user, signed_in, guest, owner, router, same_site
+from src.auth import PUBLIC_ORIGIN, connect, current_user, signed_in, guest, owner, router, same_site
 
 app = FastAPI(title="Суточно · PostgreSQL", docs_url=None, redoc_url=None)
 app.include_router(router)
 app.include_router(features.router)
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])
+allowed_hosts = ["localhost", "127.0.0.1"]
+if PUBLIC_ORIGIN:
+    public = urlsplit(PUBLIC_ORIGIN)
+    if not public.hostname or PUBLIC_ORIGIN != "https://" + public.hostname or "*" in public.hostname:
+        raise ValueError("Expected an exact HTTPS origin for PUBLIC_ORIGIN")
+    allowed_hosts.append(public.hostname)
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts)
 ROOT = Path(__file__).parent / "site"
 app.mount("/assets", StaticFiles(directory=ROOT / "assets"))
 templates = Environment(loader=FileSystemLoader(ROOT), autoescape=select_autoescape())
